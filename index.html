@@ -2726,13 +2726,22 @@ function renderGuestTree(){
     for(var k=0;k<list.length;k+=2){ var a=list[k], b=list[k+1]; h+='<div class="fv-row">'+card(a,side)+(b?'<span class="fx-link"></span>'+card(b,side):'')+'</div>'; }
     return h;
   }
-  function plain(L){ return !(T.parts[L.id]||[]).length&&!(T.kids[L.id]||[]).length }
+  function single(L){ return !(T.parts[L.id]||[]).length }   // sem marido/esposa/namorado(a)
+  // filhos de um dos dois que estão lado a lado: ficam abaixo do cartão certo (pos 0 = esquerdo, 1 = direito)
+  function kidsOf(L,side,pos){
+    var ch=T.kids[L.id]||[]; if(!ch.length) return '';
+    return '<div class="fv-kids" style="margin-left:calc((var(--cw) + 6px)*'+pos+' + var(--cw)*.22)">'+nodes(ch,side)+'</div>';
+  }
   function nodes(list,side){
     var out='',i=0;
     while(i<list.length){
       var L=list[i], N=list[i+1];
-      if(plain(L)&&N&&plain(N)){ out+='<div class="fv-kid"><div class="fv-row">'+card(L,side)+card(N,side)+'</div></div>'; i+=2; }  // dois sozinhos na mesma linha
-      else { var ch=T.kids[L.id]||[]; out+='<div class="fv-kid">'+rows(L,side)+(ch.length?'<div class="fv-kids">'+nodes(ch,side)+'</div>':'')+'</div>'; i++; }
+      if(single(L)&&N&&single(N)){   // duas pessoas sem companheiro(a) na mesma linha, mesmo que tenham filhos
+        out+='<div class="fv-kid"><div class="fv-row">'+card(L,side)+card(N,side)+'</div>'+kidsOf(L,side,0)+kidsOf(N,side,1)+'</div>'; i+=2;
+      } else {
+        var ch=T.kids[L.id]||[];
+        out+='<div class="fv-kid">'+rows(L,side)+(ch.length?'<div class="fv-kids">'+nodes(ch,side)+'</div>':'')+'</div>'; i++;
+      }
     }
     return out;
   }
