@@ -430,8 +430,9 @@ body.drag-active{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .fx-dot{position:absolute;top:5px;right:7px;width:7px;height:7px;border-radius:50%}
 .fx-dot.r-ok{background:#4ecba0}.fx-dot.r-wait{background:#d4941c}.fx-dot.r-no{background:#f87171}
 .fx-dim{opacity:.28}
-.fx-mv{display:flex;gap:4px;margin-top:4px}
-.fx-mv button{border:1px solid var(--border2);background:var(--bg2);color:var(--txt);border-radius:6px;font-size:10px;padding:2px 7px;cursor:pointer}
+.fx-mv{display:flex;gap:2px;margin-top:4px;justify-content:center}
+.fx-mv button{border:1px solid var(--border2);background:var(--bg2);color:var(--txt);border-radius:5px;font-size:9px;line-height:1;padding:3px 5px;cursor:pointer}
+@media(min-width:760px){.fx-mv{gap:4px}.fx-mv button{font-size:11px;padding:3px 8px}}
 .fx-hint{font-size:11px;color:var(--txt2);text-align:center;margin:0 0 10px}
 
 /* ═══════════════════════════════════════════
@@ -623,6 +624,7 @@ body.drag-active{user-select:none;-webkit-user-select:none;cursor:grabbing}
         <div id="fg-vc-wrap" style="display:none"><div class="f-lbl">Quem? (só convidados já cadastrados)</div><select class="f-sel" id="fg-vc"></select></div>
         <div id="fg-vc-hint" style="display:none;font-size:11px;color:var(--amber);margin:-4px 0 10px"></div>
         <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--txt);margin-bottom:12px;cursor:pointer"><input type="checkbox" id="fg-crianca" style="width:18px;height:18px;flex:none"><span>👶 Criança até 8 anos <span style="color:var(--txt2)">— entra na lista, mas não conta no buffet</span></span></label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--txt);margin-bottom:12px;cursor:pointer"><input type="checkbox" id="fg-solo"> ▭ Ficar sozinho(a) na linha da árvore (não ao lado de outra pessoa)</label>
         <div id="fg-convite-info" style="display:none"></div>
         <button class="btn-save" onclick="saveGuest()">Salvar convidado</button>
       </div>
@@ -2697,6 +2699,11 @@ function treeModel(){
   leaders.forEach(function(g){ var P=parentLeader(g); if(P&&P!==g) (kids[P.id]=kids[P.id]||[]).push(g); else tops[sideOf(g)].push(g) });
   return {by:by,idx:idx,leader:leader,parentLeader:parentLeader,parts:parts,kids:kids,tops:tops,leaders:leaders,sideOf:sideOf};
 }
+function toggleSolo(i){
+  var g=state.guests[i]; if(!g) return;
+  if(g.solo) delete g.solo; else g.solo=true;
+  saveState(); renderGuests();
+}
 function moveGuest(i,dir){
   ensureIds(); var T=treeModel(), g=state.guests[i], L=T.leader(g), grp;
   if(L!==g) grp=T.parts[L.id]; else { var P=T.parentLeader(g); grp=P?T.kids[P.id]:T.tops[T.sideOf(g)]; }
@@ -2718,7 +2725,7 @@ function renderGuestTree(){
     var rl=[g.parentesco||'',g.crianca?'👶':'',g.viaConvite?'📨':''].filter(Boolean).join(' ');
     seen[g.id]=1; cnt[side]++;
     return '<div class="fx-cw'+(dimmed(g)?' fx-dim':'')+'"><div class="fx-card '+(side==='sem'?'':side)+'" onclick="editGuest('+i+')" title="'+esc(g.nome+' · '+g.rsvp)+'"><span class="fx-dot '+cls+'"></span><div class="fx-av">'+esc(fxIni(g.nome))+'</div><div class="fx-nm">'+esc(g.nome)+'</div>'+(rl?'<div class="fx-rl">'+esc(rl)+'</div>':'')+'</div>'+
-      (treeEdit?'<div class="fx-mv"><button onclick="moveGuest('+i+',-1)" aria-label="Subir">◀</button><button onclick="moveGuest('+i+',1)" aria-label="Descer">▶</button></div>':'')+'</div>';
+      (treeEdit?'<div class="fx-mv"><button onclick="moveGuest('+i+',-1)" aria-label="Subir">◀</button><button onclick="moveGuest('+i+',1)" aria-label="Descer">▶</button><button onclick="toggleSolo('+i+')" title="Ficar sozinho(a) na linha" aria-label="Ficar sozinho na linha" style="'+(g.solo?'border-color:#8b84e6;color:#8b84e6;font-weight:700':'')+'">▭</button></div>':'')+'</div>';
   }
   // uma unidade (pessoa ou casal) por linha; 3+ pessoas (padrasto/madrasta) continuam na linha seguinte
   function rows(L,side){
@@ -2736,7 +2743,7 @@ function renderGuestTree(){
     var out='',i=0;
     while(i<list.length){
       var L=list[i], N=list[i+1];
-      if(single(L)&&N&&single(N)){   // duas pessoas sem companheiro(a) na mesma linha, mesmo que tenham filhos
+      if(single(L)&&N&&single(N)&&!L.solo&&!N.solo){   // duas pessoas sem companheiro(a) na mesma linha, mesmo que tenham filhos
         out+='<div class="fv-kid"><div class="fv-row">'+card(L,side)+card(N,side)+'</div>'+kidsOf(L,side,0)+kidsOf(N,side,1)+'</div>'; i+=2;
       } else {
         var ch=T.kids[L.id]||[];
@@ -2761,7 +2768,7 @@ function renderGuestTree(){
   var lost=T.leaders.filter(function(L){ return !seen[L.id] });
   if(lost.length&&guestFilter!=='noiva'&&guestFilter!=='noivo') roots+=panel(['sem','Revisar vínculos','?','','','Revisar vínculos'],nodes(lost,'sem'),lost.length);
   box.innerHTML=!state.guests.length?'<div class="gt-empty" style="text-align:center;padding:18px 0">Cadastre convidados para montar a árvore.</div>':
-    '<div class="fx-hint">Toque num cartão para editar. No cadastro, use <b>Parentesco</b> e <b>Posição na árvore</b> para ligar casais e filhos.'+(treeEdit?' <b>◀ ▶ muda a ordem.</b>':'')+'</div>'+
+    '<div class="fx-hint">Toque num cartão para editar. No cadastro, use <b>Parentesco</b> e <b>Posição na árvore</b> para ligar casais e filhos.'+(treeEdit?' <b>◀ ▶ muda a ordem · ▭ deixa a pessoa sozinha na linha.</b>':'')+'</div>'+
     '<div class="fx-scroll"><div class="gt-root" style="display:block;width:max-content;margin:0 auto 10px">💍 Willians &amp; Poliana <small>'+state.guests.length+' convidado'+(state.guests.length===1?'':'s')+'</small></div><div class="fv-grid">'+roots+'</div></div>';
 }
 
@@ -3139,7 +3146,7 @@ function _renderGuestsCore(){
 
 function editGuest(i){
   var g=state.guests[i];
-  setVal('fg-idx',i);setVal('fg-nome',g.nome);setVal('fg-cat',g.cat);setVal('fg-rsvp',g.rsvp);setVal('fg-mesa',g.mesa);setVal('fg-rest',g.rest);setVal('fg-lado',ladoOf(g));document.getElementById('fg-crianca').checked=!!g.crianca;
+  setVal('fg-idx',i);setVal('fg-nome',g.nome);setVal('fg-cat',g.cat);setVal('fg-rsvp',g.rsvp);setVal('fg-mesa',g.mesa);setVal('fg-rest',g.rest);setVal('fg-lado',ladoOf(g));document.getElementById('fg-crianca').checked=!!g.crianca;document.getElementById('fg-solo').checked=!!g.solo;
   guestConviteInfo(g);ensureIds();loadVinc(g);
   document.getElementById('fp-guest-ttl').textContent='Editar convidado';
   openPanel('fp-guest','edit');
@@ -3434,6 +3441,7 @@ function saveGuest(){
   var nome=v('fg-nome').trim();if(!nome)return;
   var obj=Object.assign({},idx>=0?state.guests[idx]:{},{nome:nome,cat:v('fg-cat'),rsvp:v('fg-rsvp'),mesa:v('fg-mesa'),rest:v('fg-rest'),lado:v('fg-lado')});
   if(document.getElementById('fg-crianca').checked) obj.crianca=true; else delete obj.crianca;
+  if(document.getElementById('fg-solo').checked) obj.solo=true; else delete obj.solo;
   if(!(idx>=0)){
     var rep0=state.guests.filter(function(g){return _gBase(g.nome)===_gBase(nome)})[0];
     if(rep0&&!confirm('Já existe um convidado chamado “'+rep0.nome+'”. Adicionar mesmo assim?')) return;
@@ -3449,7 +3457,7 @@ function saveGuest(){
   } else { delete obj.vinculoTipo; delete obj.vinculoId; }
   if(idx>=0){addLog('edit','Convidado editado',state.guests[idx].nome+' → '+nome);state.guests[idx]=obj;}
   else{addLog('add','Convidado adicionado',nome);state.guests.push(obj);}
-  setVal('fg-idx',-1);setVal('fg-nome','');setVal('fg-mesa','');setVal('fg-rest','');setVal('fg-lado','');document.getElementById('fg-crianca').checked=false;guestConviteInfo(null);loadVinc(null);
+  setVal('fg-idx',-1);setVal('fg-nome','');setVal('fg-mesa','');setVal('fg-rest','');setVal('fg-lado','');document.getElementById('fg-crianca').checked=false;document.getElementById('fg-solo').checked=false;guestConviteInfo(null);loadVinc(null);
   document.getElementById('fp-guest-ttl').textContent='Novo convidado';
   closePanel('fp-guest');saveState();renderGuests();
 }
