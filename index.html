@@ -813,6 +813,8 @@ body.drag-active{user-select:none;-webkit-user-select:none;cursor:grabbing}
       <div class="sec-ttl" style="margin-bottom:6px">🩺 Diagnóstico de salvamento</div>
       <div style="font-size:11px;color:var(--txt2);margin-bottom:10px">Se alguma informação não estiver ficando salva, toque abaixo: o app grava cada parte separadamente, confere na nuvem e mostra onde está o problema.</div>
       <button class="btn-save" style="margin-bottom:10px" onclick="runDiag()">Testar salvamento</button>
+      <button class="btn-save" style="margin-bottom:6px;background:var(--bg3);color:var(--txt);border:1px solid var(--border2)" onclick="forceUpdateApp()">🔄 Atualizar app neste aparelho</button>
+      <div style="font-size:11px;color:var(--txt2);margin-bottom:10px">Versão deste aparelho: <b id="app-ver"></b></div>
       <div id="diag-out"></div>
       <div class="divider" style="margin:16px 0"></div>
       <div class="sec-ttl" style="margin-bottom:10px">📦 Backup de dados</div>
@@ -1235,7 +1237,7 @@ function saveState(){
 //  CONVIDADOS: cada um é um documento próprio (wedding/guest_<id>)
 //  Assim uma gravação antiga ou de outro aparelho nunca apaga a lista inteira.
 // ═══════════════════════════════════════════════════
-var APP_VERSION='2026-11-27 · convidados em documentos', _mainServer=false;
+var APP_VERSION='2026-11-28 · botão ficar sozinho', _mainServer=false;
 function checkOldClient(data){
   var old=(data&&data.state&&Array.isArray(data.state.guests))?data.state.guests:[];
   var el=document.getElementById('old-client');
@@ -1437,6 +1439,13 @@ function clearSaveError(){ var el=document.getElementById('save-err'); if(el) el
 
 // ─── Diagnóstico de salvamento (Configurações) ───
 function _canon(v){ if(Array.isArray(v)) return '['+v.map(_canon).join(',')+']'; if(v&&typeof v==='object') return '{'+Object.keys(v).sort().map(function(k){return JSON.stringify(k)+':'+_canon(v[k])}).join(',')+'}'; return JSON.stringify(v===undefined?null:v); }
+setTimeout(function(){ var e=document.getElementById('app-ver'); if(e) e.textContent=APP_VERSION },0);
+function forceUpdateApp(){
+  if(!confirm('Atualizar o app neste aparelho? (limpa só o cache do aplicativo; seus dados na nuvem não são afetados)')) return;
+  var done=function(){ location.reload() };
+  var sw=(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)?navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}):Promise.resolve();
+  sw.then(function(){ return window.caches?caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}):null }).then(done,done);
+}
 function runDiag(){
   var out=document.getElementById('diag-out'); if(!out) return;
   if(!currentUser||!window.FB){ out.innerHTML='<div class="empty">Entre na conta primeiro.</div>'; return; }
@@ -2656,7 +2665,8 @@ function treeNodeHTML(x){
     '<button class="btn-act edit" onclick="editGuest('+x.i+')" title="Editar">✏️</button><button class="btn-act del" onclick="delGuest('+x.i+')" title="Excluir">×</button></div></li>';
 }
 // ─── Árvore genealógica (modelo A): casal lado a lado, filhos embaixo; só usa convidados cadastrados ───
-var treeEdit=false;
+var treeEdit=false, treeSolo=false;
+function toggleTreeSolo(){ treeSolo=!treeSolo; renderGuests() }
 function toggleTreeEdit(){ treeEdit=!treeEdit; renderGuests() }
 function newGid(){ return 'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,7) }
 function ensureIds(){ var ch=false; state.guests.forEach(function(g){ if(!g.id){ g.id=newGid(); ch=true } }); if(ch) saveState(); return ch }
@@ -2725,7 +2735,7 @@ function renderGuestTree(){
     var rl=[g.parentesco||'',g.crianca?'👶':'',g.viaConvite?'📨':''].filter(Boolean).join(' ');
     seen[g.id]=1; cnt[side]++;
     return '<div class="fx-cw'+(dimmed(g)?' fx-dim':'')+'"><div class="fx-card '+(side==='sem'?'':side)+'" onclick="editGuest('+i+')" title="'+esc(g.nome+' · '+g.rsvp)+'"><span class="fx-dot '+cls+'"></span><div class="fx-av">'+esc(fxIni(g.nome))+'</div><div class="fx-nm">'+esc(g.nome)+'</div>'+(rl?'<div class="fx-rl">'+esc(rl)+'</div>':'')+'</div>'+
-      (treeEdit?'<div class="fx-mv"><button onclick="moveGuest('+i+',-1)" aria-label="Subir">◀</button><button onclick="moveGuest('+i+',1)" aria-label="Descer">▶</button><button onclick="toggleSolo('+i+')" title="Ficar sozinho(a) na linha" aria-label="Ficar sozinho na linha" style="'+(g.solo?'border-color:#8b84e6;color:#8b84e6;font-weight:700':'')+'">▭</button></div>':'')+'</div>';
+      ((treeEdit||treeSolo)?'<div class="fx-mv">'+(treeEdit?'<button onclick="moveGuest('+i+',-1)" aria-label="Mover para trás">◀</button><button onclick="moveGuest('+i+',1)" aria-label="Mover para frente">▶</button>':'')+(treeSolo?'<button onclick="toggleSolo('+i+')" title="Ficar sozinho(a) na linha" aria-label="Ficar sozinho na linha" style="'+(g.solo?'background:#8b84e6;border-color:#8b84e6;color:#fff;font-weight:700':'')+'">▭ '+(g.solo?'sozinho':'sozinho?')+'</button>':'')+'</div>':'')+'</div>';
   }
   // uma unidade (pessoa ou casal) por linha; 3+ pessoas (padrasto/madrasta) continuam na linha seguinte
   function rows(L,side){
@@ -2768,7 +2778,7 @@ function renderGuestTree(){
   var lost=T.leaders.filter(function(L){ return !seen[L.id] });
   if(lost.length&&guestFilter!=='noiva'&&guestFilter!=='noivo') roots+=panel(['sem','Revisar vínculos','?','','','Revisar vínculos'],nodes(lost,'sem'),lost.length);
   box.innerHTML=!state.guests.length?'<div class="gt-empty" style="text-align:center;padding:18px 0">Cadastre convidados para montar a árvore.</div>':
-    '<div class="fx-hint">Toque num cartão para editar. No cadastro, use <b>Parentesco</b> e <b>Posição na árvore</b> para ligar casais e filhos.'+(treeEdit?' <b>◀ ▶ muda a ordem · ▭ deixa a pessoa sozinha na linha.</b>':'')+'</div>'+
+    '<div class="fx-hint">Toque num cartão para editar. No cadastro, use <b>Parentesco</b> e <b>Posição na árvore</b> para ligar casais e filhos.'+(treeEdit?' <b>◀ ▶ muda a ordem.</b>':'')+(treeSolo?' <b>Toque em ▭ para deixar a pessoa sozinha na linha (toque de novo para desfazer).</b>':'')+'</div>'+
     '<div class="fx-scroll"><div class="gt-root" style="display:block;width:max-content;margin:0 auto 10px">💍 Willians &amp; Poliana <small>'+state.guests.length+' convidado'+(state.guests.length===1?'':'s')+'</small></div><div class="fv-grid">'+roots+'</div></div>';
 }
 
@@ -3111,7 +3121,7 @@ function _renderGuestsCore(){
 
   var vis=state.guests.map(function(g,i){return {g:g,i:i}}).filter(function(x){return guestMatches(x.g)});
   var vw=document.getElementById('guest-view');
-  if(vw) vw.innerHTML='<button class="chip'+(guestView==='lista'?' on':'')+'" onclick="setGuestView(\'lista\')">☰ Lista</button><button class="chip'+(guestView==='arvore'?' on':'')+'" onclick="setGuestView(\'arvore\')">🌳 Árvore</button>'+(guestView==='arvore'?'<button class="chip'+(treeEdit?' on':'')+'" onclick="toggleTreeEdit()">↔ Mudar ordem</button>':'');
+  if(vw) vw.innerHTML='<button class="chip'+(guestView==='lista'?' on':'')+'" onclick="setGuestView(\'lista\')">☰ Lista</button><button class="chip'+(guestView==='arvore'?' on':'')+'" onclick="setGuestView(\'arvore\')">🌳 Árvore</button>'+(guestView==='arvore'?'<button class="chip'+(treeEdit?' on':'')+'" onclick="toggleTreeEdit()">↔ Mudar ordem</button><button class="chip'+(treeSolo?' on':'')+'" onclick="toggleTreeSolo()">▭ Ficar sozinho</button>':'');
   document.getElementById('guest-list').style.display=guestView==='arvore'?'none':'block';
   document.getElementById('guest-tree').style.display=guestView==='arvore'?'block':'none';
 
