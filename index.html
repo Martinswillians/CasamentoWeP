@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Montserrat:wght@400;500&display=swap" rel="stylesheet">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,viewport-fit=cover">
 <link rel="manifest" href="manifest.webmanifest">
@@ -661,11 +662,12 @@ body.drag-active{user-select:none;-webkit-user-select:none;cursor:grabbing}
           <button class="btn-cancel2" onclick="copiarConvite('cartao')">📋 Copiar link</button>
         </div>
         <div class="card" style="margin-bottom:0;text-align:center">
-          <div class="nm">📱 QR Code do convite virtual</div>
-          <div class="sub">Para divulgar em telas, redes e mensagens.</div>
-          <canvas class="qr-cv" id="qr-virtual-cv" width="300" height="300"></canvas>
+          <div class="nm">📱 Cartão do convite virtual</div>
+          <div class="sub">Cartão com o QR Code, para divulgar em telas, redes e mensagens.</div>
+          <canvas class="qr-cv" id="qr-virtual-cv" width="1080" height="1350" style="max-width:260px;border-radius:6px"></canvas>
           <input class="f-inp" id="cv-link-virtual" readonly style="font-size:10px;display:none">
-          <button class="btn-save" style="margin-top:0" onclick="baixarQR('virtual')">⬇ Baixar PNG</button>
+          <button class="btn-save" style="margin-top:0" onclick="baixarQR('virtual')">⬇ Baixar cartão (PNG)</button>
+          <button class="btn-cancel2" onclick="baixarQR('virtual-qr')">⬇ Baixar só o QR Code</button>
           <button class="btn-cancel2" onclick="copiarConvite('virtual')">📋 Copiar link</button>
         </div>
       </div>
@@ -1237,7 +1239,7 @@ function saveState(){
 //  CONVIDADOS: cada um é um documento próprio (wedding/guest_<id>)
 //  Assim uma gravação antiga ou de outro aparelho nunca apaga a lista inteira.
 // ═══════════════════════════════════════════════════
-var APP_VERSION='2026-11-28 · botão ficar sozinho', _mainServer=false;
+var APP_VERSION='2026-11-29 · cartão do convite virtual', _mainServer=false;
 function checkOldClient(data){
   var old=(data&&data.state&&Array.isArray(data.state.guests))?data.state.guests:[];
   var el=document.getElementById('old-client');
@@ -3184,13 +3186,49 @@ function drawQR(canvas,url,px){
   }
   return true;
 }
+var CONVITE_HORA='15h30', CONVITE_PRAZO='01/02/2027';
+function conviteDataLinha(){
+  var iso=(state.evento&&state.evento.religioso)||'2027-03-14', d=new Date(iso+'T12:00:00');
+  var t=d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  return t.charAt(0).toUpperCase()+t.slice(1)+' · '+CONVITE_HORA;
+}
+function drawConviteCard(canvas){
+  var W=1080,H=1350, x=canvas.getContext&&canvas.getContext('2d'); if(!x) return false;
+  canvas.width=W; canvas.height=H;
+  var SERIF='"Cormorant Garamond",Georgia,serif', SANS='Montserrat,"Helvetica Neue",Arial,sans-serif';
+  x.fillStyle='#f6efe3'; x.fillRect(0,0,W,H);
+  x.strokeStyle='#b8934a'; x.lineWidth=4; x.strokeRect(40,40,W-80,H-80);
+  x.lineWidth=1.5; x.strokeStyle='rgba(184,147,74,.75)'; x.strokeRect(56,56,W-112,H-112);
+  if(MONO_IMG&&MONO_IMG.complete&&MONO_IMG.naturalWidth){ var mw=150, mh=mw*MONO_IMG.naturalHeight/MONO_IMG.naturalWidth; x.drawImage(MONO_IMG,(W-mw)/2,88,mw,mh); }
+  function T(txt,y,font,color,ls){
+    x.font=font; x.fillStyle=color; x.textAlign='center'; x.textBaseline='alphabetic';
+    var has=('letterSpacing' in x); if(has) x.letterSpacing=(ls||0)+'px';
+    x.fillText(txt,W/2+(has&&ls?ls/2:0),y); if(has) x.letterSpacing='0px';
+  }
+  T('CONVITE DE CASAMENTO',270,'400 24px '+SANS,'#8a7a70',9);
+  T('POLIANA',365,'500 88px '+SERIF,'#3b2a24',9);
+  T('&',432,'italic 600 70px '+SERIF,'#b8934a',0);
+  T('WILLIANS',515,'500 88px '+SERIF,'#3b2a24',9);
+  T(conviteDataLinha(),575,'italic 400 36px '+SERIF,'#5a443b',0);
+  var bx=273,by=602,bs=534;
+  x.fillStyle='#fff'; x.fillRect(bx,by,bs,bs); x.strokeStyle='#b8934a'; x.lineWidth=3; x.strokeRect(bx,by,bs,bs);
+  var qc=document.createElement('canvas'); if(drawQR(qc,conviteLink('virtual'),1000)) x.drawImage(qc,bx+10,by+10,bs-20,bs-20);
+  T('Aponte a câmera do celular para abrir',1188,'italic 400 36px '+SERIF,'#5a443b',0);
+  T('o convite e confirmar sua presença',1230,'italic 400 36px '+SERIF,'#5a443b',0);
+  T('CONFIRME ATÉ '+CONVITE_PRAZO,1278,'500 24px '+SANS,'#b8934a',7);
+  return true;
+}
+function conviteFontes(){
+  if(!(document.fonts&&document.fonts.load)) return Promise.resolve();
+  return Promise.race([Promise.all([document.fonts.load('500 88px "Cormorant Garamond"'),document.fonts.load('italic 400 36px "Cormorant Garamond"'),document.fonts.load('400 24px Montserrat')]),new Promise(function(r){setTimeout(r,2500)})]).catch(function(){});
+}
 function renderConvite(){
   var set=function(id,val){ var e=document.getElementById(id); if(e) e.value=val };
   set('cv-link-ver',conviteLink('')); set('cv-link-env',conviteLink('virtual')); set('cv-link-cartao',conviteLink('cartao'));
   if(!MONO_IMG){ MONO_IMG=new Image(); MONO_IMG.onload=renderConvite; MONO_IMG.src=MONO_B64; }
-  [['qr-cartao-cv','cartao'],['qr-virtual-cv','virtual']].forEach(function(x){
-    var cv=document.getElementById(x[0]); if(cv) drawQR(cv,conviteLink(x[1]),1200);
-  });
+  var cc=document.getElementById('qr-cartao-cv'); if(cc) drawQR(cc,conviteLink('cartao'),1200);
+  var cv=document.getElementById('qr-virtual-cv');
+  if(cv){ drawConviteCard(cv); conviteFontes().then(function(){ drawConviteCard(cv) }); }   // redesenha quando as fontes carregam
 }
 // abre na mesma janela (no app instalado não há botão de voltar do navegador); o convite mostra "← Voltar ao app"
 function abrirConvite(){ location.href=conviteLink('')+'?app=1' }
@@ -3205,8 +3243,17 @@ function zapConvite(){
   window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank','noopener');
 }
 function baixarQR(o){
-  var cv=document.getElementById(o==='cartao'?'qr-cartao-cv':'qr-virtual-cv'); if(!cv||!cv.toBlob){ alert('Não foi possível gerar a imagem neste navegador.'); return }
-  cv.toBlob(function(b){ if(b) downloadBlob(b,'qr-convite-'+o+'.png') },'image/png');
+  var fail=function(){ alert('Não foi possível gerar a imagem neste navegador.') };
+  if(o==='virtual-qr'){
+    var c=document.createElement('canvas'); if(!drawQR(c,conviteLink('virtual'),1200)||!c.toBlob) return fail();
+    c.toBlob(function(b){ if(b) downloadBlob(b,'qr-convite-virtual-so-qr.png') },'image/png'); return;
+  }
+  if(o==='virtual'){
+    var cv=document.getElementById('qr-virtual-cv'); if(!cv||!cv.toBlob) return fail();
+    conviteFontes().then(function(){ drawConviteCard(cv); cv.toBlob(function(b){ if(b) downloadBlob(b,'cartao-convite-virtual.png') },'image/png'); }); return;
+  }
+  var cv2=document.getElementById('qr-cartao-cv'); if(!cv2||!cv2.toBlob) return fail();
+  cv2.toBlob(function(b){ if(b) downloadBlob(b,'qr-convite-cartao.png') },'image/png');
 }
 
 // ═══════════════════════════════════════════════════
